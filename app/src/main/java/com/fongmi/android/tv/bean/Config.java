@@ -10,6 +10,7 @@ import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
 import com.fongmi.android.tv.App;
+import com.fongmi.android.tv.BuildConfig;
 import com.fongmi.android.tv.db.AppDatabase;
 import com.github.catvod.utils.Prefers;
 import com.google.gson.annotations.SerializedName;
@@ -21,6 +22,12 @@ import java.util.List;
 
 @Entity(indices = @Index(value = {"url", "type"}, unique = true))
 public class Config {
+
+    public static final String BUILTIN_SOURCE_URL = "http://114.55.251.49:5244/d/tvbox/vod.json";
+    private static final String BUILTIN_SOURCE_NAME = "内置线路";
+    private static final String MANAGED_VOD_KEY = "managed_vod_config";
+    private static final String MANAGED_LIVE_KEY = "managed_live_config";
+
 
     @PrimaryKey(autoGenerate = true)
     @SerializedName("id")
@@ -88,13 +95,39 @@ public class Config {
     }
 
     public static Config vod() {
-        Config item = AppDatabase.get().getConfigDao().findOne(0);
-        return item == null ? create(0) : item;
+        return managedConfig(0, MANAGED_VOD_KEY);
     }
 
     public static Config live() {
-        Config item = AppDatabase.get().getConfigDao().findOne(1);
-        return item == null ? create(1) : item;
+        return managedConfig(1, MANAGED_LIVE_KEY);
+    }
+
+    private static Config managedConfig(int type, String managedKey) {
+        Config item = AppDatabase.get().getConfigDao().findOne(type);
+        if (item == null) {
+            Prefers.put(managedKey, true);
+            return create(type, getBuiltinSourceUrl(), BUILTIN_SOURCE_NAME);
+        }
+        boolean managed = Prefers.getBoolean(managedKey, isManagedUrl(item.getUrl()));
+        if (managed && !TextUtils.equals(getBuiltinSourceUrl(), item.getUrl())) {
+            item.setUrl(getBuiltinSourceUrl());
+            item.setName(BUILTIN_SOURCE_NAME);
+            item.update();
+        }
+        return item;
+    }
+
+    public static String getBuiltinSourceUrl() {
+        String url = BuildConfig.SOURCE_CONFIG_URL == null ? "" : BuildConfig.SOURCE_CONFIG_URL.trim();
+        return TextUtils.isEmpty(url) ? BUILTIN_SOURCE_URL : url;
+    }
+
+    public static boolean isManagedUrl(String url) {
+        return TextUtils.equals(BUILTIN_SOURCE_URL, url) || TextUtils.equals(getBuiltinSourceUrl(), url);
+    }
+
+    public static boolean isManaged(int type, String url) {
+        return (type == 0 || type == 1) && isManagedUrl(url);
     }
 
     public static Config wall() {
@@ -243,6 +276,7 @@ public class Config {
     }
 
     public String getDesc() {
+        if (isManaged(getType(), getUrl())) return TextUtils.isEmpty(getName()) ? BUILTIN_SOURCE_NAME : getName();
         if (!TextUtils.isEmpty(getName())) return getName();
         if (!TextUtils.isEmpty(getUrl())) return getUrl();
         return "";
@@ -263,12 +297,16 @@ public class Config {
     public Config update() {
         if (isEmpty()) return this;
         setTime(System.currentTimeMillis());
+        if (getType() == 0) Prefers.put(MANAGED_VOD_KEY, isManagedUrl(getUrl()));
+        if (getType() == 1) Prefers.put(MANAGED_LIVE_KEY, isManagedUrl(getUrl()));
         Prefers.put("config_" + getType(), getUrl());
         return save();
     }
 
     public void delete() {
         AppDatabase.get().getConfigDao().delete(getUrl(), getType());
+        History.delete(getId());
+        Keep.delete(getId());
     }
 
     @NonNull

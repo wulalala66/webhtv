@@ -36,6 +36,7 @@ public class ConfigDialog extends BaseAlertDialog {
     private DialogConfigBinding binding;
     private boolean append = true;
     private boolean edit;
+    private boolean managed;
     private String ori;
     private int type;
 
@@ -83,8 +84,10 @@ public class ConfigDialog extends BaseAlertDialog {
         binding.title.setText(getDialogTitle());
         binding.positive.setText(edit ? R.string.dialog_edit : R.string.dialog_positive);
         binding.name.setText(edit ? config.getName() : "");
-        binding.url.setText(ori = config.getUrl());
-        binding.url.setSelection(TextUtils.isEmpty(ori) ? 0 : ori.length());
+        managed = Config.isManaged(type, ori = config.getUrl());
+        binding.url.setText(managed ? "" : ori);
+        binding.url.setSelection(managed || TextUtils.isEmpty(ori) ? 0 : ori.length());
+        if (managed) binding.url.setHint(R.string.setting_vod);
     }
 
     @Override
@@ -185,6 +188,7 @@ public class ConfigDialog extends BaseAlertDialog {
         Config config;
         if (url.isEmpty()) {
             if (!edit) return null;
+            if (managed) return Config.find(ori, type).name(name).update();
             if (!TextUtils.isEmpty(ori)) Config.delete(ori, type);
             return getStoredConfig();
         } else if (edit) {

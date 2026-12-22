@@ -45,6 +45,7 @@ public class ConfigDialog extends BaseAlertDialog {
     private DialogConfigBinding binding;
     private boolean append = true;
     private boolean edit;
+    private boolean managed;
     private String url;
     private int type;
 
@@ -99,10 +100,11 @@ public class ConfigDialog extends BaseAlertDialog {
     protected void initView() {
         Config config = getConfig();
         binding.name.setText(edit ? config.getName() : "");
-        binding.text.setText(url = config.getUrl());
+        managed = Config.isManaged(type, url = config.getUrl());
+        binding.text.setText(managed ? "" : url);
         binding.text.setSelection(TextUtils.isEmpty(url) ? 0 : url.length());
         binding.positive.setText(edit ? R.string.dialog_edit : R.string.dialog_positive);
-        binding.code.setImageBitmap(QRCode.getLightBitmap(Server.get().getAddress(4), 200, 0));
+        binding.code.setImageBitmap(QRCode.getLightBitmap(Server.get().getAddress(3), 200, 0));
         binding.info.setText(ResUtil.getString(R.string.push_info, Server.get().getAddress()).replace("\uff0c", "\n"));
     }
 
@@ -201,6 +203,7 @@ public class ConfigDialog extends BaseAlertDialog {
     private Config saveConfig(String text, String name) {
         if (text.isEmpty()) {
             if (!edit) return null;
+            if (managed) return Config.find(url, type).name(name).update();
             if (!TextUtils.isEmpty(url)) Config.delete(url, type);
             return getStoredConfig();
         } else if (edit) {
